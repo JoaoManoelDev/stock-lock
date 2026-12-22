@@ -1,0 +1,53 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Product {
+  id        String          @id @default(uuid()) @db.Uuid
+  name      String          @db.VarChar(60)
+  sku       String          @unique @db.VarChar(20)
+  image     String?
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt DateTime?       @map("deleted_at") @db.Timestamptz
+  inventory Inventory?
+  movements StockMovement[]
+
+  @@map("products")
+}
+
+model Inventory {
+  id        String   @id @default(uuid()) @db.Uuid
+  productId String   @unique @map("product_id") @db.Uuid
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  quantity  Int      @default(0)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("inventory")
+}
+
+enum MovementType {
+  IN
+  OUT
+}
+
+model StockMovement {
+  id            Int          @id @default(autoincrement())
+  productId     String       @map("product_id") @db.Uuid
+  product       Product      @relation(fields: [productId], references: [id], onDelete: Restrict)
+  type          MovementType
+  quantity      Int
+  balanceBefore Int          @map("balance_before")
+  balanceAfter  Int          @map("balance_after")
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([productId, id])
+  @@map("stock_movements")
+}
