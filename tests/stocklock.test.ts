@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import type { INestApplication } from "@nestjs/common"
 import { Client } from "pg"
+import { chromium, type Page } from "playwright"
+import { preview } from "vite"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
 import { createApp } from "../apps/api/dist/app.js"
 import { databaseUrl } from "../apps/api/dist/prisma/database.js"
@@ -197,3 +199,198 @@ it("mantém ajustes e arquivamentos ao repetir o seed", async () => {
   expect(await (await request("/inventory/" + mouse.id + "/movements")).json()).toHaveLength(2)
   expect((await request("/products/" + keyboard.id)).status).toBe(404)
 })
+
+async function withDashboard(test: (page: Page, writes: string[]) => Promise<void>) {
+  vi.stubEnv("API_URL", api)
+  const server = await preview({
+    root: "apps/web",
+    preview: { host: "127.0.0.1", port: 0 },
+    logLevel: "silent",
+  })
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 840 } })
+    page.setDefaultTimeout(4000)
+    const writes: string[] = []
+    page.on("request", (req) => {
+      if (req.method() !== "GET" && req.url().includes("/api/")) writes.push(req.method())
+    })
+
+    await page.goto(server.resolvedUrls!.local[0])
+    await test(page, writes)
+  } finally {
+    await browser.close()
+    await server.close()
+  }
+}
+
+it("mantém o painel acessível quando outra aplicação responde com HTML no lugar da lista de produtos", async () => {
+  await withDashboard(async (page) => {
+    const errors: Error[] = []
+    page.on("pageerror", (error) => errors.push(error))
+    await page.route("**/api/products", (route) => route.fulfill({
+      status: 200,
+      contentType: "text/html",
+      body: "<!doctype html><title>Outra aplicação</title>",
+    }), { times: 1 })
+    await page.reload()
+    await page.getByText("Não foi possível carregar o estoque.").waitFor()
+    await page.getByRole("button", { name: "Tentar novamente" }).click()
+    await page.getByRole("button", { name: "Novo produto" }).waitFor()
+    expect(errors).toEqual([])
+  })
+}, 15000)
+
+it("permite comparar compras e desfazer uma transação no guia sem gravar no estoque", async () => {
+  await withDashboard(async (page, writes) => {
+    const button = (name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" })
+    await button("Guia interativo").click()
+    const guide = page.getByRole("dialog", { name: "Guia interativo do StockLock" })
+    await button(/Bloqueio otimista/).click()
+    await button(/^Etapa 4/).click()
+    await guide.getByText("Recusada", { exact: true }).waitFor()
+    await button("2 teclados").click()
+    expect(await guide.getByText("Aprovada", { exact: true }).count()).toBe(2)
+
+    await button(/Transações/).click()
+    await button("Falha no histórico").click()
+    await button(/^Etapa 4/).click()
+    await guide.getByText("Sem saída", { exact: true }).waitFor()
+    expect(await guide.getByText("1 unidade", { exact: true }).isVisible()).toBe(true)
+
+    await page.setViewportSize({ width: 360, height: 800 })
+    await button("Capítulos").click()
+    await page.getByRole("menuitemradio", { name: /Usar o simulador/ }).click()
+    await button("Diminuir Unidades por pedido").click()
+    await guide.getByText("2 aprovados", { exact: true }).waitFor()
+    await button("Próximo capítulo").click()
+    await button(/A segunda compra usou uma leitura antiga/).click()
+    await guide.getByText("Acertou!", { exact: true }).waitFor()
+    await page.keyboard.press("Escape")
+    await guide.waitFor({ state: "detached" })
+    expect(writes).toEqual([])
+  })
+}, 20000)
+
+it("mostra o carregamento do saldo e persiste o CRUD e as compras simuladas no painel", async () => {
+  await withDashboard(async (page, writes) => {
+    const button = (name: string) => page.getByRole("button", { name, exact: true })
+    const spin = (name: string) => page.getByRole("spinbutton", { name, exact: true })
+    const menu = (name: string) => page.getByRole("menuitem", { name, exact: true })
+    await button("Novo produto").click()
+    await page.getByLabel("Nome do produto").fill("Monitor de teste")
+    await page.getByLabel("SKU", { exact: true }).fill("mon-browser")
+    await spin("Saldo").fill("8")
+    await button("Cadastrar produto").click()
+    const balance = spin("Saldo de Monitor de teste")
+    await balance.waitFor()
+    await page.reload()
+    expect(await balance.inputValue()).toBe("8")
+
+    const spinner = page.getByRole("status", { name: "Atualizando Saldo de Monitor de teste" })
+    for (const action of ["Aumentar", "Diminuir"]) {
+      const pending = Promise.withResolvers<void>()
+      await page.route("**/api/inventory/*", async (route) => {
+        await pending.promise
+        await route.continue()
+      }, { times: 1 })
+      await button(action + " Saldo de Monitor de teste").click()
+      try {
+        await spinner.waitFor()
+        expect(await balance.isDisabled()).toBe(true)
+        expect(await button("Simular").isDisabled()).toBe(true)
+        expect(await spin("Saldo de Teclado").first().isEnabled()).toBe(true)
+        expect(await spinner.evaluate((icon) => {
+          const box = icon.getBoundingClientRect()
+          const group = icon.parentElement!.getBoundingClientRect()
+          return Math.abs(box.x + box.width / 2 - group.x - group.width / 2) < 1 &&
+            Math.abs(box.y + box.height / 2 - group.y - group.height / 2) < 1
+        })).toBe(true)
+      } finally {
+        pending.resolve()
+      }
+      await spinner.waitFor({ state: "hidden" })
+      expect(await balance.inputValue()).toBe(action === "Aumentar" ? "9" : "8")
+    }
+    await balance.fill("125")
+    expect(writes).toEqual(["POST", "PATCH", "PATCH"])
+    await balance.press("Enter")
+    await page.locator('[aria-label="Saldo de Monitor de teste"][aria-valuenow="125"]:enabled').waitFor()
+    await expect.poll(() => writes.length).toBe(4)
+    await balance.fill("12")
+    await balance.press("Tab")
+    await expect.poll(() => writes.length).toBe(5)
+    await button("Ações de Monitor de teste").click()
+    await menu("Histórico").click()
+    await page.getByText("Saída −113").waitFor()
+    expect(await page.getByRole("dialog").getByRole("listitem").count()).toBe(5)
+    await page.keyboard.press("Escape")
+
+    await button("Ações de Monitor de teste").click()
+    await menu("Editar").click()
+    await page.getByLabel("Nome do produto").fill("Monitor atualizado")
+    await spin("Saldo").fill("5")
+    await button("Salvar alterações").click()
+    await spin("Saldo de Monitor atualizado").waitFor()
+    await page.getByRole("radio", { name: "Selecionar Monitor atualizado" }).click()
+    expect(await spin("Estoque inicial").count()).toBe(0)
+    await spin("Unidades por pedido").fill("3")
+    await button("Simular").click()
+    await page.getByText("Estoque insuficiente").waitFor()
+
+    const logs = page.getByRole("table", { name: "Registro de eventos de Monitor atualizado" })
+    const filter = page.getByLabel("Filtrar eventos")
+    expect(await logs.locator("tbody tr").count()).toBe(2)
+    await filter.click()
+    await page.getByRole("option", { name: "Aprovadas" }).click()
+    expect(await logs.locator("tbody tr").count()).toBe(1)
+    expect(await logs.innerText()).toContain("Compra de 3 unidades")
+    expect(await logs.getByRole("cell", { name: "5 para 2" }).isVisible()).toBe(true)
+    expect(await page.getByText("1 recusada", { exact: true }).isVisible()).toBe(true)
+    await button("Limpar").click()
+    await page.getByText("Execute uma simulação para ver os eventos.").waitFor()
+    expect(await filter.innerText()).toBe("Todos os eventos")
+    expect(await spin("Unidades por pedido").inputValue()).toBe("3")
+    expect(writes).toEqual(["POST", "PATCH", "PATCH", "PATCH", "PATCH", "PATCH", "POST", "POST"])
+    expect(await spin("Saldo de Monitor atualizado").inputValue()).toBe("2")
+    await page.reload()
+    expect(await spin("Saldo de Monitor atualizado").inputValue()).toBe("2")
+    await button("Ações de Monitor atualizado").click()
+    await menu("Histórico").click()
+    await page.getByText("Saída −3").waitFor()
+    await page.keyboard.press("Escape")
+
+    await page.getByRole("radio", { name: "Selecionar Monitor atualizado" }).click()
+    await page.getByText("Sequencial", { exact: true }).click()
+    await page.route("**/api/inventory/*/withdrawals", (route) => route.abort(), { times: 1 })
+    await button("Simular").click()
+    await page.getByText("Interrompida", { exact: true }).waitFor()
+    expect(await page.getByRole("alert").innerText()).toContain("Não foi possível confirmar")
+    expect(await spin("Saldo de Monitor atualizado").inputValue()).toBe("2")
+    expect(writes.length).toBe(9)
+    await button("Simular novamente").click()
+    await page.getByText("2 aprovadas", { exact: true }).waitFor()
+    expect(await spin("Saldo de Monitor atualizado").inputValue()).toBe("0")
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await button("Ativar modo escuro").click()
+    await button("Ações de Monitor atualizado").click()
+    await menu("Excluir").click()
+    const deletion = page.waitForResponse((res) => res.request().method() === "DELETE")
+    await button("Excluir").click()
+    expect((await deletion).status()).toBe(204)
+    await page.getByRole("alertdialog").waitFor({ state: "hidden" })
+    await spin("Saldo de Monitor atualizado").waitFor({ state: "detached" })
+    await page.reload()
+    await button("Novo produto").waitFor()
+    expect(await spin("Saldo de Monitor atualizado").count()).toBe(0)
+    expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true)
+
+    await page.route("**/api/products", (route) => route.abort())
+    await page.reload()
+    await button("Tentar novamente").waitFor()
+    await page.unroute("**/api/products")
+    await button("Tentar novamente").click()
+    await button("Novo produto").waitFor()
+  })
+}, 30000)
