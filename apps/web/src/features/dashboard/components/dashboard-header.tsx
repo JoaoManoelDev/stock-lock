@@ -1,6 +1,7 @@
 import { Button } from "@workspace/ui/components/button"
 import { Separator } from "@workspace/ui/components/separator"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@workspace/ui/components/tooltip"
+import { GuideDialog } from "@/features/guide/components/guide-dialog"
 import { ThemeToggle } from "./theme-toggle"
 
 const apiStatus = {
@@ -45,6 +46,7 @@ export function DashboardHeader({ status }: { status: keyof typeof apiStatus }) 
             </TooltipTrigger>
             <TooltipContent>{label} · Última consulta ao estoque</TooltipContent>
           </Tooltip>
+          <GuideDialog />
           <ThemeToggle />
           <Tooltip>
             <TooltipTrigger render={<span tabIndex={0} className="hidden sm:inline-flex" />}>

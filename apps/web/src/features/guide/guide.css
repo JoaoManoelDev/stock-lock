@@ -1,0 +1,40 @@
+.guide-stage {
+  background-image: radial-gradient(color-mix(in oklch, var(--foreground) 8%, transparent) 0.85px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.guide-packet {
+  stroke-dasharray: 8 92;
+  filter: drop-shadow(0 0 4px currentColor);
+}
+
+.guide-stage path[stroke-dasharray] {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 2;
+}
+
+.guide-progress {
+  animation: guide-progress 7.5s steps(1, end);
+}
+
+@keyframes guide-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .guide-progress { animation-timing-function: linear; }
+  .guide-packet { animation: guide-send 1.8s linear infinite; }
+  .guide-hover { animation: guide-float 3.2s ease-in-out infinite; }
+  .guide-paused :is(.guide-packet, .guide-hover, .animate-spin) { animation-play-state: paused; }
+}
+
+@keyframes guide-send {
+  from { stroke-dashoffset: 8; }
+  to { stroke-dashoffset: -92; }
+}
+
+@keyframes guide-float {
+  0%, 100% { transform: translateY(1%); }
+  50% { transform: translateY(-6%); }
+}
