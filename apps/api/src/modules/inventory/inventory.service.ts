@@ -3,6 +3,8 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { SetStockQuantityDto } from './dto/set-stock-quantity.dto.js';
+import type { WithdrawStockDto } from './dto/withdraw-stock.dto.js';
+import { deductAvailableStock } from './stock-withdrawal.js';
 
 @Injectable()
 export class InventoryService {
@@ -54,6 +56,22 @@ export class InventoryService {
 
     await transaction.inventory.update({ where: { productId }, data: { quantity: newStock } });
     await this.recordStockMovement(transaction, productId, currentStock, newStock);
+  }
+
+  async withdrawStock(productId: string, withdrawal: WithdrawStockDto) {
+    return this.prisma.$transaction(async (transaction) => {
+      // Compras podem concorrer entre si. Edições e arquivamentos aguardam a conclusão.
+      const [product] = await transaction.$queryRaw<{ id: string }[]>`
+        SELECT id FROM products WHERE id = ${productId}::uuid AND deleted_at IS NULL FOR SHARE
+      `;
+      if (!product) throw new NotFoundException('Produto não encontrado.');
+
+      const result = await deductAvailableStock(transaction, productId, withdrawal);
+      if (result.approved) {
+        await this.recordStockMovement(transaction, productId, result.before, result.after);
+      }
+      return result;
+    });
   }
 
   // Consultar o histórico de movimentações

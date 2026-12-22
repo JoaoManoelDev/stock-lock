@@ -1,6 +1,7 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { SetStockQuantityDto } from './dto/set-stock-quantity.dto.js';
+import { WithdrawStockDto } from './dto/withdraw-stock.dto.js';
 import { InventoryService } from './inventory.service.js';
 
 @ApiTags('Estoque')
@@ -15,6 +16,16 @@ export class InventoryController {
     @Body() stockUpdate: SetStockQuantityDto,
   ) {
     return this.inventoryService.setStockQuantity(productId, stockUpdate);
+  }
+
+  @Post(':productId/withdrawals')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Descontar todas as unidades de um pedido se houver saldo suficiente' })
+  async withdrawStock(
+    @Param('productId', ParseUUIDPipe) productId: string,
+    @Body() withdrawal: WithdrawStockDto,
+  ) {
+    return this.inventoryService.withdrawStock(productId, withdrawal);
   }
 
   @Get(':productId/movements')
