@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      .eyes { transform-origin: 32px 32px; animation: blink 4.6s infinite }
+      @keyframes blink { 0%, 62%, 66%, 100% { transform: scaleY(1) } 64% { transform: scaleY(.1) } }
+    }
+  </style>
+  <circle cx="32" cy="32" r="32" fill="#ffac42"/>
+  <path fill="#fff" d="M11 56.15Q18 51 32 51T53 56.15A32 32 0 0 1 11 56.15Z"/>
+  <path fill="#e1e5ef" d="M21 52Q32 50 43 52C40 63 24 63 21 52"/>
+  <path fill="#af603d" d="M25 46H39V53Q32 61 25 53Z"/>
+  <path d="M14 34H50" stroke="#c27650" stroke-width="10" stroke-linecap="round"/>
+  <path fill="#df9564" d="M13 24Q13 10 32 10T51 24L50 36C49 45 40 53 32 53S15 45 14 36Z"/>
+  <path fill="#42302b" d="M12 18H20L16 24Q16 30 13 32ZM52 18H44L48 24Q48 30 51 32Z"/>
+  <path fill="#201e27" d="M12 25Q9 19 12 14Q12 10 17 9Q19 5 24 6Q29 2 34 5Q39 3 43 7Q48 6 50 11Q55 15 52 25L47 20Q44 17 40 17Q43 21 38 21Q41 19 37 17Q27 17 18 20Z"/>
+  <path d="M17 14Q19 11 23 12M26 10Q29 7 33 9M38 9Q41 9 43 12" fill="none" stroke="#393740" stroke-width="2.8" stroke-linecap="round"/>
+  <path d="M18 27Q21 25 26 26M38 26Q43 25 46 27" stroke="#372025" fill="none" stroke-width="2.8" stroke-linecap="round"/>
+  <g class="eyes" stroke-linecap="round">
+    <path d="M23 31V33M41 31V33" stroke="#241a23" stroke-width="4.6"/>
+    <path d="M22 31h.1M40 31h.1" stroke="white" stroke-width="1.5"/>
+  </g>
+  <path d="M30 36Q32 38 34 36" fill="none" stroke="#b7613c" stroke-width="1.8" stroke-linecap="round"/>
+  <path fill="#322126" d="M23 43Q24 38 32 39Q40 38 41 43Q38 41 32 41T23 43"/>
+  <path d="M27 43Q32 47 37 43" fill="none" stroke="#74352e" stroke-width="1.8" stroke-linecap="round"/>
+  <path fill="#282029" d="M25 46Q28 49 30 47H34Q36 49 39 46Q38 54 32 54T25 46"/>
+</svg>
