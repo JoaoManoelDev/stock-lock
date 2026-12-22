@@ -1,0 +1,27 @@
+@import "@workspace/ui/globals.css";
+@source "./**/*.{ts,tsx}";
+
+@theme {
+  --breakpoint-2xs: 23.75rem;
+  --breakpoint-xs: 27.1875rem;
+  --breakpoint-tablet: 45rem;
+  --breakpoint-desktop: 62.5rem;
+  --container-page: 90rem;
+}
+
+:root:active-view-transition * { transition: none !important; }
+
+::view-transition-old(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  animation: reveal-theme 550ms ease-in-out both;
+  mix-blend-mode: normal;
+}
+
+@keyframes reveal-theme {
+  from { clip-path: circle(0 at top right); }
+  to { clip-path: circle(142% at top right); }
+}

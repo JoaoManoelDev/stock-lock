@@ -1,14 +1,23 @@
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { TooltipProvider } from "@workspace/ui/components/tooltip"
+import "./app.css"
+import { App } from "./app"
 
-import "@workspace/ui/globals.css"
-import { App } from "./App.tsx"
-import { ThemeProvider } from "@/components/theme-provider.tsx"
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: { retry: false, networkMode: "always" },
+    mutations: { retry: false, networkMode: "always" },
+  },
+})
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <ThemeProvider>
-      <App />
-    </ThemeProvider>
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider delay={300}>
+        <App />
+      </TooltipProvider>
+    </QueryClientProvider>
   </StrictMode>
 )
